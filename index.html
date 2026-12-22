@@ -86,8 +86,8 @@
               </label>
             </div>
 
-            <label class="field installment-field" for="installments">
-              <span id="installments-label">Parcelas no boleto</span>
+            <label class="field installment-field" id="installment-field" for="installments">
+              <span>Parcelas no cartão</span>
               <select id="installments" name="installments"></select>
               <small class="field-hint" id="installments-hint"></small>
               <small class="field-error" id="installments-error"></small>
@@ -108,26 +108,16 @@
               <p>Informe o valor do produto e escolha as condições para calcular a proposta.</p>
             </div>
             <div id="result-content" hidden>
-              <div class="installment-highlight">
+              <dl class="result-breakdown">
+                <div><dt>Valor do produto</dt><dd id="result-product">R$ 0,00</dd></div>
+                <div><dt>Entrada</dt><dd id="result-entry">R$ 0,00</dd></div>
+              </dl>
+              <div class="installment-highlight" id="card-highlight">
                 <span class="result-label">Valor de cada parcela</span>
                 <strong id="result-installment">R$ 0,00</strong>
                 <span class="installment-count" id="result-count">em 0 parcelas</span>
               </div>
-              <dl class="result-breakdown">
-                <div><dt>Valor do produto</dt><dd id="result-product">R$ 0,00</dd></div>
-                <div><dt>Entrada</dt><dd id="result-entry">R$ 0,00</dd></div>
-                <div><dt>Total das parcelas</dt><dd id="result-installment-total">R$ 0,00</dd></div>
-                <div class="result-total"><dt>Total geral</dt><dd id="result-grand-total">R$ 0,00</dd></div>
-              </dl>
-              <details class="schedule-details" id="schedule-details" hidden>
-                <summary>Ver composição das parcelas</summary>
-                <div class="table-scroll">
-                  <table>
-                    <thead><tr><th scope="col">Parcela</th><th scope="col">Valor</th><th scope="col">Juros</th><th scope="col">Amortização</th><th scope="col">Saldo devedor</th></tr></thead>
-                    <tbody id="schedule-body"></tbody>
-                  </table>
-                </div>
-              </details>
+              <div class="boleto-options" id="boleto-options" hidden></div>
             </div>
           </section>
         </div>

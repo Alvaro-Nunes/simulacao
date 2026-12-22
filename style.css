@@ -212,3 +212,6 @@ th:first-child, td:first-child { text-align: left; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; }
 }
+
+.boleto-options { display: grid; gap: 12px; }
+.boleto-options[hidden], .installment-highlight[hidden], .installment-field[hidden] { display: none; }

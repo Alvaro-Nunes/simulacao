@@ -1,12 +1,14 @@
-const CARTAO_ACRESCIMOS_ORIGINAIS = [
-  3.04, 3.65, 4.40, 5.15, 5.92, 6.70, 7.84, 8.65, 9.47,
-  10.30, 11.14, 12.01, 13.52, 14.42, 15.33, 16.26, 17.19, 18.14
-].map((percentual) => percentual / 100);
-
-const CARTAO_REFERENCIA_MENSAL = [
-  3.04, 2.42, 2.18, 2.04, 1.95, 1.89, 1.92, 1.88, 1.85,
-  1.82, 1.80, 1.79, 1.86, 1.85, 1.84, 1.83, 1.82, 1.82
+// Acréscimo total da maquininha por parcela (derivado da simulação de R$ 5.000:
+// total ÷ 5.000 − 1). Índice 0 = 1x (à vista), índice 17 = 18x.
+const TAXAS_CARTAO = [
+  0.034234, 0.051636, 0.061010, 0.070322, 0.079798, 0.089326,
+  0.103754, 0.113340, 0.123092, 0.133018, 0.142858, 0.152870,
+  0.169592, 0.179802, 0.190050, 0.200192, 0.210656, 0.221004
 ];
+
+function taxaCartaoPadrao(prazo) {
+  return TAXAS_CARTAO[prazo - 1];
+}
 
 const LOJAS = {
   elite: {
@@ -40,14 +42,21 @@ const adminOpen = document.querySelector("#admin-open");
 const productInput = document.querySelector("#product-value");
 const entryInput = document.querySelector("#down-payment");
 const installmentsSelect = document.querySelector("#installments");
+const installmentField = document.querySelector("#installment-field");
 const resultEmpty = document.querySelector("#result-empty");
 const resultContent = document.querySelector("#result-content");
+const cardHighlight = document.querySelector("#card-highlight");
+const boletoOptions = document.querySelector("#boleto-options");
 const adminDialog = document.querySelector("#admin-dialog");
 const restoreDialog = document.querySelector("#restore-dialog");
 
 let lojaAtual = "elite";
 let lojaAdmin = "elite";
 let formaPagamento = "boleto";
+
+function formaSelecionada() {
+  return document.querySelector("input[name='payment']:checked")?.value ?? "boleto";
+}
 let configuracoes = {
   elite: carregarConfiguracoes("elite"),
   itroca: carregarConfiguracoes("itroca")
@@ -57,7 +66,9 @@ function configuracaoPadrao(loja) {
   return {
     fatorPlanilha: 0.2,
     taxasBoleto: { ...LOJAS[loja].taxasBoleto },
-    acrescimosCartao: Object.fromEntries(CARTAO_ACRESCIMOS_ORIGINAIS.map((taxa, indice) => [indice + 1, taxa]))
+    acrescimosCartao: Object.fromEntries(
+      Array.from({ length: 18 }, (_, indice) => [indice + 1, taxaCartaoPadrao(indice + 1)])
+    )
   };
 }
 
@@ -67,10 +78,13 @@ function configuracaoValida(loja, config) {
     && Array.from({ length: 18 }, (_, indice) => indice + 1).every((prazo) => Number.isFinite(config.acrescimosCartao?.[prazo]) && config.acrescimosCartao[prazo] >= 0);
 }
 
+// Chave "v2": configurações antigas do cartão não sobrescrevem as novas taxas.
+const CHAVE_CONFIG = (loja) => `simulador-config-v3-${loja}`;
+
 function carregarConfiguracoes(loja) {
   const padrao = configuracaoPadrao(loja);
   try {
-    const salvo = JSON.parse(localStorage.getItem(`simulador-config-${loja}`));
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_CONFIG(loja)));
     return configuracaoValida(loja, salvo) ? salvo : padrao;
   } catch {
     return padrao;
@@ -79,7 +93,7 @@ function carregarConfiguracoes(loja) {
 
 function salvarConfiguracoes(loja) {
   try {
-    localStorage.setItem(`simulador-config-${loja}`, JSON.stringify(configuracoes[loja]));
+    localStorage.setItem(CHAVE_CONFIG(loja), JSON.stringify(configuracoes[loja]));
     return true;
   } catch {
     return false;
@@ -145,6 +159,7 @@ function obterPrazos() {
 }
 
 function atualizarOpcoesParcelas(prazoPreferido) {
+  formaPagamento = formaSelecionada();
   const prazos = obterPrazos();
   installmentsSelect.replaceChildren(...prazos.map((prazo) => {
     const opcao = document.createElement("option");
@@ -153,10 +168,9 @@ function atualizarOpcoesParcelas(prazoPreferido) {
     return opcao;
   }));
   installmentsSelect.value = prazos.includes(prazoPreferido) ? String(prazoPreferido) : String(prazos[0]);
-  document.querySelector("#installments-label").textContent = formaPagamento === "boleto" ? "Parcelas no boleto" : "Parcelas no cartão";
-  document.querySelector("#installments-hint").textContent = formaPagamento === "boleto"
-    ? `Opções disponíveis: ${prazos.join(", ")} parcelas.`
-    : "Escolha de 1 a 18 parcelas.";
+  // No boleto todas as opções são mostradas no resultado, então o seletor fica oculto.
+  if (installmentField) installmentField.hidden = formaPagamento === "boleto";
+  document.querySelector("#installments-hint").textContent = "Escolha de 1 a 18 parcelas.";
 }
 
 function limparErros() {
@@ -208,8 +222,11 @@ function validarSimulacao() {
   if (entrada === null || !Number.isFinite(entrada)) { mostrarErroCampo("entry", "Informe um valor de entrada válido."); valido = false; }
   else if (entrada < 0) { mostrarErroCampo("entry", "A entrada não pode ser negativa."); valido = false; }
   else if (Number.isFinite(produto) && entrada > produto) { mostrarErroCampo("entry", "A entrada não pode ser maior que o valor do produto."); valido = false; }
-  const quantidade = Number(installmentsSelect.value);
-  if (!obterPrazos().includes(quantidade)) { mostrarErroCampo("installments", "Selecione uma quantidade de parcelas válida."); valido = false; }
+  let quantidade = null;
+  if (formaPagamento === "cartao") {
+    quantidade = Number(installmentsSelect.value);
+    if (!obterPrazos().includes(quantidade)) { mostrarErroCampo("installments", "Selecione uma quantidade de parcelas válida."); valido = false; }
+  }
   return valido ? { produto, entrada, quantidade } : null;
 }
 
@@ -228,47 +245,56 @@ function calcularBoleto(produto, entrada, quantidade) {
     saldo = Math.max(0, saldo - amortizacao);
     parcelas.push({ numero, valor: parcela, juros, amortizacao, saldo });
   }
-  return { produto, entrada, quantidade, parcela, totalParcelas: parcela * quantidade, totalGeral: entrada + parcela * quantidade, parcelas };
+  return { quantidade, parcela, parcelas };
 }
 
 function calcularCartao(produto, entrada, quantidade) {
   const valorLiquido = produto - entrada;
   const acrescimo = configuracoes[lojaAtual].acrescimosCartao[quantidade];
   const totalParcelas = valorLiquido * (1 + acrescimo);
-  return { produto, entrada, quantidade, parcela: totalParcelas / quantidade, totalParcelas, totalGeral: entrada + totalParcelas, parcelas: [] };
+  return { quantidade, parcela: totalParcelas / quantidade };
 }
 
-function renderizarResultado(resultado) {
+function renderizarCabecalhoResultado(produto, entrada) {
   resultEmpty.hidden = true;
   resultContent.hidden = false;
+  document.querySelector("#result-product").textContent = formatarMoeda(produto);
+  document.querySelector("#result-entry").textContent = formatarMoeda(entrada);
+}
+
+function renderizarCartao(resultado, produto, entrada) {
+  renderizarCabecalhoResultado(produto, entrada);
+  cardHighlight.hidden = false;
+  boletoOptions.hidden = true;
+  boletoOptions.replaceChildren();
   document.querySelector("#result-installment").textContent = formatarMoeda(resultado.parcela);
-  document.querySelector("#result-count").textContent = `em ${resultado.quantidade} ${resultado.quantidade === 1 ? "parcela" : "parcelas"}`;
-  document.querySelector("#result-product").textContent = formatarMoeda(resultado.produto);
-  document.querySelector("#result-entry").textContent = formatarMoeda(resultado.entrada);
-  document.querySelector("#result-installment-total").textContent = formatarMoeda(resultado.totalParcelas);
-  document.querySelector("#result-grand-total").textContent = formatarMoeda(resultado.totalGeral);
-  const detalhes = document.querySelector("#schedule-details");
-  detalhes.hidden = formaPagamento !== "boleto";
-  detalhes.open = false;
-  if (formaPagamento === "boleto") {
-    document.querySelector("#schedule-body").replaceChildren(...resultado.parcelas.map((parcela) => {
-      const linha = document.createElement("tr");
-      for (const valor of [parcela.numero, formatarMoeda(parcela.valor), formatarMoeda(parcela.juros), formatarMoeda(parcela.amortizacao), formatarMoeda(parcela.saldo)]) {
-        const celula = document.createElement("td");
-        celula.textContent = valor;
-        linha.append(celula);
-      }
-      return linha;
-    }));
-  } else {
-    document.querySelector("#schedule-body").replaceChildren();
-  }
+  document.querySelector("#result-count").textContent = resultado.quantidade === 1
+    ? "à vista"
+    : `em ${resultado.quantidade} parcelas`;
+}
+
+function htmlOpcaoBoleto(opcao) {
+  return `
+    <div class="installment-highlight">
+      <span class="result-label">Valor de cada parcela</span>
+      <strong>${formatarMoeda(opcao.parcela)}</strong>
+      <span class="installment-count">em ${opcao.quantidade} parcelas</span>
+    </div>`;
+}
+
+function renderizarBoleto(opcoes, produto, entrada) {
+  renderizarCabecalhoResultado(produto, entrada);
+  cardHighlight.hidden = true;
+  boletoOptions.hidden = false;
+  boletoOptions.innerHTML = opcoes.map(htmlOpcaoBoleto).join("");
 }
 
 function limparResultado() {
   resultEmpty.hidden = false;
   resultContent.hidden = true;
-  document.querySelector("#schedule-body").replaceChildren();
+  cardHighlight.hidden = false;
+  boletoOptions.hidden = true;
+  boletoOptions.replaceChildren();
 }
 
 function formatarPercentualInput(taxa) {
@@ -287,8 +313,8 @@ function renderizarConfiguracoes() {
   const linhasCartao = Array.from({ length: 18 }, (_, indice) => indice + 1).map((prazo) => `
     <div class="admin-rate">
       <label for="admin-cartao-${prazo}">${prazo}x</label>
-      <input id="admin-cartao-${prazo}" data-config-key="cartao:${prazo}" type="text" inputmode="decimal" value="${formatarPercentualInput(config.acrescimosCartao[prazo])}" aria-label="Acréscimo total do cartão em ${prazo} parcelas">
-      <small>Taxa mensal ref.: ${CARTAO_REFERENCIA_MENSAL[prazo - 1].toLocaleString("pt-BR")}%</small>
+      <input id="admin-cartao-${prazo}" data-config-key="cartao:${prazo}" type="text" inputmode="decimal" value="${formatarPercentualInput(config.acrescimosCartao[prazo])}" aria-label="Taxa da maquininha em ${prazo} parcelas">
+      <small>Taxa da maquininha (%)</small>
       <small class="field-error"></small>
     </div>`).join("");
   document.querySelector("#admin-content").innerHTML = `
@@ -300,7 +326,7 @@ function renderizarConfiguracoes() {
     </section>
     <section class="admin-section">
       <h3>Cartão de crédito</h3>
-      <p>Acréscimo total configurável por prazo. A referência mensal abaixo é apenas administrativa e não participa do cálculo.</p>
+      <p>Taxa da maquininha por prazo (à vista = 1x). Aplicada sobre o valor financiado.</p>
       <div class="admin-rate-grid">${linhasCartao}</div>
     </section>`;
   document.querySelectorAll("[data-admin-shop]").forEach((tab) => tab.setAttribute("aria-selected", String(tab.dataset.adminShop === lojaAdmin)));
@@ -345,7 +371,7 @@ themeToggle.addEventListener("click", () => definirTema(app.dataset.theme === "d
 
 document.querySelectorAll("input[name='payment']").forEach((radio) => radio.addEventListener("change", () => {
   if (!radio.checked) return;
-  formaPagamento = radio.value;
+  formaPagamento = formaSelecionada();
   atualizarOpcoesParcelas(Number(installmentsSelect.value));
   limparErros();
   limparResultado();
@@ -357,12 +383,16 @@ installmentsSelect.addEventListener("change", () => { installmentsSelect.removeA
 
 document.querySelector("#simulation-form").addEventListener("submit", (evento) => {
   evento.preventDefault();
+  formaPagamento = formaSelecionada();
   const dados = validarSimulacao();
   if (!dados) return;
-  const resultado = formaPagamento === "boleto"
-    ? calcularBoleto(dados.produto, dados.entrada, dados.quantidade)
-    : calcularCartao(dados.produto, dados.entrada, dados.quantidade);
-  renderizarResultado(resultado);
+  if (formaPagamento === "boleto") {
+    const opcoes = LOJAS[lojaAtual].parcelasBoleto.map((prazo) => calcularBoleto(dados.produto, dados.entrada, prazo));
+    renderizarBoleto(opcoes, dados.produto, dados.entrada);
+  } else {
+    const resultado = calcularCartao(dados.produto, dados.entrada, dados.quantidade);
+    renderizarCartao(resultado, dados.produto, dados.entrada);
+  }
 });
 
 document.querySelector("#new-simulation").addEventListener("click", () => {
